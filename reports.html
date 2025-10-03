@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Reports & Analytics • Print One Page</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+:root{
+  --bg:#0b1222; --panel:#111827; --muted:#94a3b8; --line:#1f2937;
+  --pri:#2563eb; --ok:#10b981; --bad:#ef4444; --wh:#60a5fa; --co:#f59e0b; --ma:#34d399;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#e5e7eb;font-family:'Inter',sans-serif}
+.wrap{max-width:1120px;margin:14px auto;padding:0 10px}
+
+/* header */
+.header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.header h1{margin:0;font-size:22px;font-weight:800}
+.small{font-size:12px;color:var(--muted)}
+.devline{font-size:12px;color:#cbd5e1;margin-top:2px}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid #334155;background:#111827;color:#e5e7eb;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer}
+.btn:hover{background:#0f172a}
+.btn.primary{background:linear-gradient(90deg,#10b981,#06b6d4);border:0}
+.btn.ghost{background:#111827;border-color:#374151}
+
+/* layout */
+.board{display:grid;grid-template-columns:360px 1fr;grid-template-rows:auto 1fr;gap:8px}
+.card{background:#0f172a;border:1px solid #162234;border-radius:12px;padding:10px}
+.card h3{margin:0 0 6px;font-size:13px;font-weight:800;color:#cbd5e1}
+
+/* left column */
+.meta{display:grid;gap:8px}
+.formRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label{font-size:12px;color:#a6b2c5;font-weight:600;margin-bottom:4px;display:block}
+input{width:100%;padding:8px;border:1px solid #334155;background:#0b1322;color:#e5e7eb;border-radius:9px;font-size:13px}
+
+/* pass/fail table */
+.table{width:100%;border-collapse:collapse}
+.table th,.table td{border-top:1px solid #243244;padding:6px 6px;text-align:center;font-size:12px}
+.table th{color:#cbd5e1;font-weight:800;background:#0e162a}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.kpi{background:#0b1322;border:1px solid #1e293b;border-radius:10px;padding:8px}
+.kpi h4{margin:0 0 4px;font-size:11px;color:#9fb0c6}
+.kpi .v{font-size:18px;font-weight:800}
+
+/* right col */
+.rightGrid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:220px 220px;gap:8px}
+.canvasWrap{position:relative}
+canvas{width:100%!important;height:100%!important}
+#map{width:100%;height:100%;border-radius:10px;overflow:hidden}
+
+/* manual sign block */
+.signBlock{margin:10px 0 0}
+.signRow{display:flex;justify-content:space-between;gap:12px}
+.sigLine{flex:1;border-bottom:1px solid #6b7280;height:40px}
+.sigLabel{font-size:12px;color:#9aa5b7;margin-top:4px;text-align:center}
+
+/* print */
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body{background:#fff;color:#000}
+  .wrap{max-width:100%;margin:0;padding:0}
+  .card{background:#fff;border-color:#ddd}
+  .btn,.controls{display:none!important}
+  .board{transform-origin:top left;transform:scale(0.90)}
+  .small,.devline{color:#000}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div>
+      <h1>Inspection & Test Report</h1>
+      <div class="devline">Developed by Eng. Mohamed Abdalmalik</div>
+      <div class="small">Data source: LocalStorage (RMU, Transformers, Substations) — Cables excluded</div>
+    </div>
+    <div class="controls">
+      <button class="btn" onclick="location.href='dashboard.html'">← Back</button>
+      <button class="btn ghost" onclick="exportCSV()">Export CSV</button>
+      <button class="btn primary" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <!-- LEFT -->
+    <div class="meta">
+      <div class="card">
+        <h3>Inspection Outcome (Passed / Failed)</h3>
+        <div class="formRow">
+          <div><label>RMU Passed</label><input type="number" id="p_rmu" min="0" value="0"></div>
+          <div><label>RMU Failed</label><input type="number" id="f_rmu" min="0" value="0"></div>
+        </div>
+        <div class="formRow">
+          <div><label>Transformers Passed</label><input type="number" id="p_tr" min="0" value="0"></div>
+          <div><label>Transformers Failed</label><input type="number" id="f_tr" min="0" value="0"></div>
+        </div>
+        <div class="formRow">
+          <div><label>Substations Passed</label><input type="number" id="p_ss" min="0" value="0"></div>
+          <div><label>Substations Failed</label><input type="number" id="f_ss" min="0" value="0"></div>
+        </div>
+
+        <table class="table" style="margin-top:6px">
+          <thead><tr><th>Module</th><th>Passed</th><th>Failed</th><th>Pass %</th></tr></thead>
+          <tbody id="pfTable"></tbody>
+          <tfoot><tr><th>Total</th><th id="tP">0</th><th id="tF">0</th><th id="tPct">0%</th></tr></tfoot>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Data Summary</h3>
+        <div class="kpis">
+          <div class="kpi"><h4>Total Records</h4><div class="v" id="k_total">0</div></div>
+          <div class="kpi"><h4>Warehouse</h4><div class="v" id="k_wh">0</div></div>
+          <div class="kpi"><h4>Construction</h4><div class="v" id="k_con">0</div></div>
+          <div class="kpi"><h4>Maintenance</h4><div class="v" id="k_mai">0</div></div>
+        </div>
+      </div>
+
+      <!-- manual sign area (for handwriting after print) -->
+      <div class="card signBlock">
+        <h3>Signatures</h3>
+        <div class="signRow">
+          <div class="sigLine"></div>
+          <div class="sigLine"></div>
+          <div class="sigLine"></div>
+        </div>
+        <div class="signRow">
+          <div class="sigLabel">Engineer Name</div>
+          <div class="sigLabel">Signature</div>
+          <div class="sigLabel">Contractor Name</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT (2x2) -->
+    <div class="rightGrid">
+      <div class="card canvasWrap">
+        <h3>Status over Time</h3>
+        <canvas id="statusOverTime"></canvas>
+      </div>
+      <div class="card canvasWrap">
+        <h3>Type Distribution</h3>
+        <canvas id="typeDonut"></canvas>
+      </div>
+      <div class="card">
+        <h3>Map & Heatmap</h3>
+        <div id="map"></div>
+      </div>
+      <div class="card canvasWrap">
+        <h3>Pass vs Fail</h3>
+        <canvas id="passFailDonut"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- libs -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+/* ---------- Helpers ---------- */
+const $ = s=>document.querySelector(s);
+
+function normStatus(s){
+  s=(s||'').toString().trim().toLowerCase();
+  if(s==='warehouse') return 'Warehouse';
+  if(s==='construction') return 'Construction';
+  if(s==='maintenance') return 'Maintenance';
+  if(s==='installed') return 'Installed';
+  return (s||'');
+}
+function normDate(d,id){
+  if(d) return new Date(d);
+  if(id && (''+id).length>=10){ const ts=parseInt((''+id).slice(0,13)); const t=new Date(ts); if(!isNaN(t)) return t; }
+  return new Date();
+}
+function parseCoords(s){
+  if(!s) return null; const m=(''+s).split(','); if(m.length<2) return null;
+  const lat=parseFloat(m[0]); const lng=parseFloat(m[1]); if(isNaN(lat)||isNaN(lng)) return null; return [lat,lng];
+}
+function getAll(){
+  const out=[];
+  try{ JSON.parse(localStorage.getItem('rmuRecords')||'[]').forEach(x=>out.push({module:'RMU',status:normStatus(x.status||x.category),type:x.type||'',date:normDate(x.date,x.id),coords:parseCoords(x.location||x.coords)})); }catch{}
+  try{ JSON.parse(localStorage.getItem('transformerRecords')||'[]').forEach(x=>out.push({module:'Transformers',status:normStatus(x.status),type:(x.type||'')+'',date:normDate(x.date,x.id),coords:parseCoords(x.location)})); }catch{}
+  try{ JSON.parse(localStorage.getItem('substationsRecords')||'[]').forEach(x=>out.push({module:'Substations',status:normStatus(x.status),type:(x.type||'')+'',date:normDate(x.date,x.id),coords:parseCoords(x.location)})); }catch{}
+  return out;
+}
+
+/* ---------- KPIs ---------- */
+function kpis(list){
+  $('#k_total').textContent=list.length;
+  $('#k_wh').textContent=list.filter(x=>x.status==='Warehouse').length;
+  $('#k_con').textContent=list.filter(x=>x.status==='Construction').length;
+  $('#k_mai').textContent=list.filter(x=>x.status==='Maintenance').length;
+}
+
+/* ---------- Series ---------- */
+function statusSeries(list){
+  const buckets={};
+  list.forEach(r=>{
+    const k = `${r.date.getFullYear()}-${String(r.date.getMonth()+1).padStart(2,'0')}`;
+    if(!buckets[k]) buckets[k]={Warehouse:0,Construction:0,Maintenance:0};
+    if(r.status==='Warehouse') buckets[k].Warehouse++;
+    if(r.status==='Construction') buckets[k].Construction++;
+    if(r.status==='Maintenance') buckets[k].Maintenance++;
+  });
+  const labels=Object.keys(buckets).sort();
+  return {
+    labels,
+    wh:labels.map(k=>buckets[k].Warehouse),
+    con:labels.map(k=>buckets[k].Construction),
+    mai:labels.map(k=>buckets[k].Maintenance)
+  };
+}
+function typeSeries(list){
+  const c={};
+  list.forEach(r=>{ const t=(r.type||'').toString(); if(t) c[t]=(c[t]||0)+1; });
+  const labels=Object.keys(c), vals=labels.map(l=>c[l]); return {labels,vals};
+}
+
+/* ---------- Charts ---------- */
+let chStatus, chType, chPF;
+function renderAll(){
+  const list=getAll(); kpis(list);
+
+  // status stacked
+  const s=statusSeries(list);
+  if(chStatus) chStatus.destroy();
+  chStatus=new Chart($('#statusOverTime'),{
+    type:'bar',
+    data:{labels:s.labels,datasets:[
+      {label:'Warehouse',data:s.wh,stack:'st',backgroundColor:'var(--wh)'},
+      {label:'Construction',data:s.con,stack:'st',backgroundColor:'var(--co)'},
+      {label:'Maintenance',data:s.mai,stack:'st',backgroundColor:'var(--ma)'}
+    ]},
+    options:{plugins:{legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#9ca3af'},grid:{color:'#1f2937'}},y:{beginAtZero:true,ticks:{color:'#9ca3af'},grid:{color:'#1f2937'}}}}
+  });
+
+  // type donut
+  const t=typeSeries(list);
+  if(chType) chType.destroy();
+  chType=new Chart($('#typeDonut'),{
+    type:'doughnut',
+    data:{labels:t.labels,datasets:[{data:t.vals,backgroundColor:['#38bdf8','#f472b6','#f59e0b','#34d399','#a78bfa','#fde047','#60a5fa','#fb7185'],borderWidth:0}]},
+    options:{plugins:{legend:{labels:{color:'#cbd5e1'}}}, cutout:'60%'}
+  });
+
+  updatePFChart(); // sync PF
+}
+
+/* ---------- Map ---------- */
+let map, markersLayer;
+function initMap(){
+  if(map) return;
+  map = L.map('map').setView([23.8859, 45.0792], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+function renderMap(){
+  initMap(); markersLayer.clearLayers();
+  const list = getAll(); const coords=[];
+  list.forEach(r=>{
+    if(!r.coords) return;
+    coords.push(r.coords);
+    const html=`<div style="font-weight:800;margin-bottom:4px">${r.module}</div>
+      <div>Status: <b>${r.status}</b></div>
+      <div>Type: <b>${r.type||'-'}</b></div>
+      <div>Date: ${r.date.toISOString().slice(0,10)}</div>`;
+    L.circleMarker(r.coords,{radius:6,color:'#2563eb',fillColor:'#2563eb',fillOpacity:.85}).bindTooltip(html).addTo(markersLayer);
+  });
+  if(coords.length){ map.fitBounds(L.latLngBounds(coords).pad(0.25)); }
+}
+
+/* ---------- Pass/Fail ---------- */
+function num(sel){ return parseInt($(sel).value||'0',10)||0; }
+function setPFTable(p_r,p_f,t_r,t_f,s_r,s_f){
+  const totP=p_r+t_r+s_r, totF=p_f+t_f+s_f, pct = (totP+totF)? Math.round(totP*100/(totP+totF)) : 0;
+  $('#pfTable').innerHTML=`
+    <tr><td>RMU</td><td>${p_r}</td><td>${p_f}</td><td>${(p_r+p_f)?Math.round(p_r*100/(p_r+p_f)):0}%</td></tr>
+    <tr><td>Transformers</td><td>${t_r}</td><td>${t_f}</td><td>${(t_r+t_f)?Math.round(t_r*100/(t_r+t_f)):0}%</td></tr>
+    <tr><td>Substations</td><td>${s_r}</td><td>${s_f}</td><td>${(s_r+s_f)?Math.round(s_r*100/(s_r+s_f)):0}%</td></tr>`;
+  $('#tP').textContent=totP; $('#tF').textContent=totF; $('#tPct').textContent=pct+'%';
+}
+function updatePFChart(){
+  const p_r=num('#p_rmu'), f_r=num('#f_rmu');
+  const p_t=num('#p_tr'),  f_t=num('#f_tr');
+  const p_s=num('#p_ss'),  f_s=num('#f_ss');
+  setPFTable(p_r,f_r,p_t,f_t,p_s,f_s);
+  const totalP=p_r+p_t+p_s, totalF=f_r+f_t+f_s;
+  if(chPF) chPF.destroy();
+  chPF=new Chart($('#passFailDonut'),{
+    type:'doughnut',
+    data:{labels:['Passed','Failed'],datasets:[{data:[totalP,totalF],backgroundColor:['var(--ok)','var(--bad)'],borderWidth:0}]},
+    options:{plugins:{legend:{labels:{color:'#cbd5e1'}}}, cutout:'58%'}
+  });
+}
+['#p_rmu','#f_rmu','#p_tr','#f_tr','#p_ss','#f_ss'].forEach(sel=>{
+  document.addEventListener('input',(e)=>{ if(e.target.matches(sel)) updatePFChart(); });
+});
+
+/* ---------- CSV ---------- */
+function exportCSV(){
+  const all=getAll();
+  const rows=all.map(r=>({module:r.module,status:r.status,type:r.type,date:r.date.toISOString(),lat:r.coords? r.coords[0]:'',lng:r.coords? r.coords[1]:''}));
+  const header=Object.keys(rows[0]||{module:'module',status:'status',type:'type',date:'date',lat:'lat',lng:'lng'});
+  const csv=[header.join(',')].concat(rows.map(o=>header.map(h=>`"${(o[h]??'').toString().replace(/"/g,'""')}"`).join(','))).join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='reports_export.csv'; a.click();
+}
+
+/* ---------- Init ---------- */
+(function init(){
+  renderAll();
+  initMap(); renderMap();
+})();
+</script>
+</body>
+</html>

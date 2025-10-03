@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+
+<!-- Leaflet + MarkerCluster CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+
+<style>
+:root{
+  --bg:#f6f8fb; --panel:#ffffff; --bd:#e6e9f0; --txt:#0b1220; --muted:#667085;
+  --pri:#2563eb; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+  --wh:#60a5fa; --co:#f59e0b; --ma:#34d399; --inst:#cbd5e1;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:'Inter',sans-serif}
+.wrap{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+
+/* sidebar */
+.aside{background:#0f172a;color:#e5e7eb;display:flex;flex-direction:column;padding:14px 12px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#111c34}
+.brand img{width:36px;height:36px;border-radius:8px;object-fit:cover}
+.brand .t{font-weight:800}
+.nav a{display:flex;align-items:center;gap:10px;color:#cbd5e1;text-decoration:none;padding:10px 12px;border-radius:10px;border:1px solid #17233d;background:#0f172a}
+.nav a:hover{background:#13203a}
+.nav a.active{background:#1d2d52;color:#fff;border-color:#263c6e}
+.nav .i{width:18px;height:18px;display:inline-block}
+.footerNote{margin-top:auto;font-size:12px;color:#94a3b8;padding:8px 2px}
+
+/* main */
+.main{padding:16px}
+.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.header h1{margin:0;font-size:22px;font-weight:800}
+.controls{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--bd);background:#fff;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer}
+.btn.primary{background:linear-gradient(90deg,#2563eb,#4f46e5);color:#fff;border:0}
+.btn:hover{filter:brightness(.98)}
+.panel{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:12px;box-shadow:0 6px 20px rgba(11,18,32,.06)}
+.grid{display:grid;gap:10px}
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi{border:1px solid var(--bd);border-radius:12px;padding:12px;background:#fff}
+.kpi h4{margin:0 0 4px;font-size:12px;color:#6b7280}
+.kpi .v{font-weight:800;font-size:20px}
+.filters{grid-template-columns:repeat(5,minmax(0,1fr))}
+label{display:block;font-size:12px;color:#6b7280;margin-bottom:4px}
+select,input{width:100%;padding:8px;border:1px solid var(--bd);border-radius:10px;background:#fff}
+.board{grid-template-columns:1fr 1fr}
+.cardTitle{margin:0 0 8px;font-weight:800;font-size:13px;color:#111827}
+.canvasWrap{height:280px}
+canvas{width:100%!important;height:100%!important}
+.table{width:100%;border-collapse:collapse}
+.table th,.table td{border-top:1px solid var(--bd);padding:8px;font-size:13px;text-align:left}
+.table th{background:#f1f4f9}
+.badge{display:inline-block;padding:4px 8px;border:1px solid var(--bd);border-radius:999px;background:#fff;color:#223;font-size:12px}
+.status-Warehouse{background:#e6f3ff;color:#0b5394}
+.status-Construction{background:#fff1db;color:#8a4b00}
+.status-Maintenance{background:#e9fff3;color:#166534}
+.status-Installed{background:#f3f3f0;color:#3a3a33}
+
+/* Map */
+.mapWrap{height:280px;border-radius:12px;overflow:hidden;border:1px solid var(--bd)}
+#map{height:100%;width:100%}
+.legend{position:absolute;bottom:10px;left:10px;background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 6px 16px rgba(11,18,32,.08)}
+.legend .row{display:flex;align-items:center;gap:6px;margin:3px 0}
+.dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+.dot.wh{background:var(--wh)} .dot.co{background:var(--co)} .dot.ma{background:var(--ma)} .dot.inst{background:var(--inst)}
+@media (max-width:1100px){ .wrap{grid-template-columns:1fr} .aside{position:sticky;top:0} .board{grid-template-columns:1fr} .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .filters{grid-template-columns:repeat(2,minmax(0,1fr))} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- SIDEBAR -->
+  <aside class="aside">
+    <div class="brand">
+      <img src="user.png" alt="">
+      <div>
+        <div class="t">Pre-Commissioning</div>
+        <div style="font-size:12px;color:#94a3b8">Operations Console</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a class="active"><span class="i">📊</span> Dashboard</a>
+      <a href="rmu.html"><span class="i">🧰</span> RMU</a>
+      <a href="transformers.html"><span class="i">🔌</span> Transformers</a>
+      <a href="substations.html"><span class="i">🏗️</span> Substations</a>
+      <a href="reports.html"><span class="i">📄</span> Reports</a>
+      <a href="settings.html"><span class="i">⚙️</span> Settings</a>
+    </nav>
+    <div class="footerNote">Developed by Eng. Mohamed Abdalmalik</div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="header">
+      <h1>Dashboard</h1>
+      <div class="controls">
+        <button class="btn" onclick="exportCSV()">Export CSV</button>
+        <button class="btn" onclick="resetFilters()">Reset Filters</button>
+        <button class="btn primary" onclick="refreshAll()">Refresh</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <section class="grid kpis">
+      <div class="kpi"><h4>Total Records</h4><div class="v" id="k_total">0</div></div>
+      <div class="kpi"><h4>RMU</h4><div class="v" id="k_rmu">0</div></div>
+      <div class="kpi"><h4>Transformers</h4><div class="v" id="k_tr">0</div></div>
+      <div class="kpi"><h4>Substations</h4><div class="v" id="k_ss">0</div></div>
+    </section>
+
+    <!-- FILTERS -->
+    <section class="grid filters panel" style="margin-top:10px">
+      <div>
+        <label>Module</label>
+        <select id="f_module">
+          <option value="">All</option>
+          <option>RMU</option>
+          <option>Transformers</option>
+          <option>Substations</option>
+        </select>
+      </div>
+      <div>
+        <label>Status (charts exclude Installed)</label>
+        <select id="f_status">
+          <option value="">All</option>
+          <option>Warehouse</option>
+          <option>Construction</option>
+          <option>Maintenance</option>
+          <option>Installed</option>
+        </select>
+      </div>
+      <div>
+        <label>Date From</label>
+        <input id="f_from" type="date">
+      </div>
+      <div>
+        <label>Date To</label>
+        <input id="f_to" type="date">
+      </div>
+      <div>
+        <label>Search</label>
+        <input id="f_q" type="search" placeholder="Serial / WO / Type / Location / Consultant">
+      </div>
+    </section>
+
+    <!-- MAP + CHARTS -->
+    <section class="grid board" style="margin-top:10px">
+      <div class="panel" style="position:relative">
+        <h3 class="cardTitle">Cluster Map</h3>
+        <div class="mapWrap"><div id="map"></div></div>
+        <div class="legend">
+          <div class="row"><span class="dot wh"></span> Warehouse</div>
+          <div class="row"><span class="dot co"></span> Construction</div>
+          <div class="row"><span class="dot ma"></span> Maintenance</div>
+          <div class="row"><span class="dot inst"></span> Installed</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 class="cardTitle">Status Over Time</h3>
+        <div class="canvasWrap"><canvas id="chStatus"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <h3 class="cardTitle">Type Distribution</h3>
+        <div class="canvasWrap"><canvas id="chType"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <h3 class="cardTitle">Equipment Mix</h3>
+        <div class="canvasWrap"><canvas id="chMix"></canvas></div>
+      </div>
+    </section>
+
+    <!-- RECENT -->
+    <section class="panel" style="margin-top:10px">
+      <h3 class="cardTitle">Recent Activity</h3>
+      <table class="table" id="recentTbl">
+        <thead><tr><th>Date</th><th>Module</th><th>Serial</th><th>Status</th><th>Work Order</th><th>Type</th><th>Location</th><th>Consultant</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<!-- Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/markercluster.js"></script>
+
+<script>
+/* ===================== Helpers ===================== */
+const $=s=>document.querySelector(s);
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+function normStatus(s){
+  s=(s||'').toString().trim().toLowerCase();
+  if(s==='warehouse') return 'Warehouse';
+  if(s==='construction') return 'Construction';
+  if(s==='maintenance') return 'Maintenance';
+  if(s==='installed') return 'Installed';
+  return (s||'');
+}
+function normDate(d,id){
+  if(d) return new Date(d);
+  if(id && (''+id).length>=10){ const ts=parseInt((''+id).slice(0,13)); const t=new Date(ts); if(!isNaN(t)) return t; }
+  return new Date();
+}
+function parseCoords(s){
+  if(!s) return null; const m=(''+s).split(','); if(m.length<2) return null;
+  const lat=parseFloat(m[0]); const lng=parseFloat(m[1]); if(isNaN(lat)||isNaN(lng)) return null; return [lat,lng];
+}
+
+/* ===================== Load data (localStorage) ===================== */
+function getAllRaw(){
+  const out=[];
+  try{ JSON.parse(localStorage.getItem('rmuRecords')||'[]').forEach(x=>out.push({module:'RMU',serial:x.serial||'',status:normStatus(x.status||x.category),workOrder:x.workOrder||x.wo||'',type:x.type||'',location:x.location||x.coords||'',coords:parseCoords(x.location||x.coords),date:normDate(x.date,x.id),consultant:x.consultant||'', form:x.testFormB64, photos:(x.photosB64||[])})); }catch{}
+  try{ JSON.parse(localStorage.getItem('transformerRecords')||'[]').forEach(x=>out.push({module:'Transformers',serial:x.serial||'',status:normStatus(x.status),workOrder:x.workOrder||x.wo||'',type:(x.type||'')+'',location:x.location||'',coords:parseCoords(x.location),date:normDate(x.date,x.id),consultant:x.consultant||'', form:x.testFormB64, photos:(x.photosB64||[])})); }catch{}
+  try{ JSON.parse(localStorage.getItem('substationsRecords')||'[]').forEach(x=>out.push({module:'Substations',serial:x.name||x.serial||'',status:normStatus(x.status),workOrder:x.workOrder||x.wo||'',type:(x.type||'')+'',location:x.location||'',coords:parseCoords(x.location),date:normDate(x.date,x.id),consultant:x.consultant||'', form:x.testFormB64, photos:(x.photosB64||[])})); }catch{}
+  return out;
+}
+
+/* ===================== Filters ===================== */
+function applyFilters(list){
+  const mod=$('#f_module').value, st=$('#f_status').value;
+  const from=$('#f_from').value? new Date($('#f_from').value):null;
+  const to=$('#f_to').value? new Date($('#f_to').value):null;
+  const q=($('#f_q').value||'').toLowerCase();
+
+  return list.filter(r=>{
+    if(mod && r.module!==mod) return false;
+    if(st && r.status!==st) return false;
+    if(from && r.date < new Date(from.getFullYear(),from.getMonth(),from.getDate())) return false;
+    if(to && r.date > new Date(to.getFullYear(),to.getMonth(),to.getDate(),23,59,59)) return false;
+    const hay=[r.serial,r.workOrder,r.type,r.location,r.consultant,r.status,r.module].join(' ').toLowerCase();
+    if(q && !hay.includes(q)) return false;
+    return true;
+  });
+}
+
+/* ===================== KPIs ===================== */
+function setKpis(list){
+  $('#k_total').textContent=list.length;
+  $('#k_rmu').textContent=list.filter(x=>x.module==='RMU').length;
+  $('#k_tr').textContent=list.filter(x=>x.module==='Transformers').length;
+  $('#k_ss').textContent=list.filter(x=>x.module==='Substations').length;
+}
+
+/* ===================== Charts ===================== */
+let chStatus,chType,chMix;
+
+function statusSeries(list){
+  const data=list.filter(x=>x.status!=='Installed'); // exclude in charts
+  const buckets={};
+  data.forEach(r=>{
+    const k = `${r.date.getFullYear()}-${String(r.date.getMonth()+1).padStart(2,'0')}`;
+    if(!buckets[k]) buckets[k]={Warehouse:0,Construction:0,Maintenance:0};
+    if(r.status==='Warehouse') buckets[k].Warehouse++;
+    if(r.status==='Construction') buckets[k].Construction++;
+    if(r.status==='Maintenance') buckets[k].Maintenance++;
+  });
+  const labels=Object.keys(buckets).sort();
+  return {
+    labels,
+    wh:labels.map(k=>buckets[k].Warehouse),
+    co:labels.map(k=>buckets[k].Construction),
+    ma:labels.map(k=>buckets[k].Maintenance)
+  };
+}
+
+function typeSeries(list){
+  const data=list.filter(x=>x.status!=='Installed');
+  const c={}; data.forEach(r=>{ const t=(r.type||'').toString().trim(); if(t) c[t]=(c[t]||0)+1; });
+  const labels=Object.keys(c), vals=labels.map(l=>c[l]);
+  return {labels,vals};
+}
+
+function mixSeries(list){
+  const m={RMU:0,Transformers:0,Substations:0};
+  list.forEach(r=>{ if(m[r.module]!=null) m[r.module]++; });
+  return {labels:Object.keys(m), vals:Object.values(m)};
+}
+
+function renderCharts(list){
+  const s=statusSeries(list);
+  const t=typeSeries(list);
+  const m=mixSeries(list);
+
+  if(chStatus) chStatus.destroy();
+  chStatus=new Chart($('#chStatus'),{
+    type:'bar',
+    data:{labels:s.labels,datasets:[
+      {label:'Warehouse',data:s.wh,backgroundColor:getCss('--wh'),stack:'st'},
+      {label:'Construction',data:s.co,backgroundColor:getCss('--co'),stack:'st'},
+      {label:'Maintenance',data:s.ma,backgroundColor:getCss('--ma'),stack:'st'}
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false, devicePixelRatio:2,
+      plugins:{legend:{labels:{color:'#111827'}}, tooltip:{mode:'index',intersect:false}},
+      scales:{x:{grid:{color:'#eef2f7'},ticks:{color:'#6b7280'}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{color:'#6b7280'}}}
+    }
+  });
+
+  if(chType) chType.destroy();
+  chType=new Chart($('#chType'),{
+    type:'doughnut',
+    data:{labels:t.labels,datasets:[{data:t.vals,backgroundColor:['#60a5fa','#f472b6','#f59e0b','#34d399','#a78bfa','#fde047','#fb7185','#22c55e'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,devicePixelRatio:2,cutout:'60%',plugins:{legend:{labels:{color:'#111827'}}}}
+  });
+
+  if(chMix) chMix.destroy();
+  chMix=new Chart($('#chMix'),{
+    type:'bar',
+    data:{labels:m.labels,datasets:[{label:'Count',data:m.vals,backgroundColor:'#2563eb'}]},
+    options:{responsive:true,maintainAspectRatio:false,devicePixelRatio:2,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#6b7280'}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{color:'#6b7280'}}}}
+  });
+}
+function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#888'; }
+
+/* ===================== Map (Leaflet + Clusters) ===================== */
+let map, clusterGroup;
+function initMap(){
+  if(map) return;
+  map = L.map('map',{zoomControl:true, attributionControl:true}).setView([23.8859,45.0792], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+  clusterGroup = L.markerClusterGroup({showCoverageOnHover:false, spiderfyOnEveryZoom:false, maxClusterRadius:60});
+  map.addLayer(clusterGroup);
+  // handle size after CSS/layout paint
+  setTimeout(()=>map.invalidateSize(), 100);
+}
+function statusColor(s){
+  if(s==='Warehouse') return getCss('--wh');
+  if(s==='Construction') return getCss('--co');
+  if(s==='Maintenance') return getCss('--ma');
+  if(s==='Installed') return getCss('--inst');
+  return '#999';
+}
+function makeMarkerIcon(color){
+  const html = `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)"></div>`;
+  return L.divIcon({html, className:'', iconSize:[16,16]});
+}
+function buildPopup(r){
+  const formLink = r.form ? `<div>Form: <a href="${r.form}" target="_blank">Open</a></div>` : '';
+  const photoLink = (r.photos && r.photos.length) ? `<div>Photos: <a href="${r.photos[0]}" target="_blank">View (${r.photos.length})</a></div>` : '';
+  return `
+    <div style="font-family:Inter,system-ui;min-width:220px">
+      <div style="font-weight:800">${esc(r.module)} • ${esc(r.serial||'—')}</div>
+      <div style="margin:6px 0">
+        <div><b>Status:</b> ${esc(r.status||'—')}</div>
+        <div><b>WO:</b> ${esc(r.workOrder||'—')}</div>
+        <div><b>Type:</b> ${esc(r.type||'—')}</div>
+        <div><b>Date:</b> ${r.date? r.date.toISOString().slice(0,10):'—'}</div>
+        <div><b>Consultant:</b> ${esc(r.consultant||'—')}</div>
+        <div><b>Location:</b> ${esc(r.location||'—')}</div>
+      </div>
+      ${formLink}
+      ${photoLink}
+    </div>
+  `;
+}
+function renderMap(list){
+  initMap();
+  clusterGroup.clearLayers();
+  const pts = [];
+  list.forEach(r=>{
+    if(!r.coords) return;
+    const [lat,lng]=r.coords; if(isNaN(lat)||isNaN(lng)) return;
+    const marker = L.marker([lat,lng], { icon: makeMarkerIcon(statusColor(r.status)), title: `${r.module} • ${r.serial||''}` });
+    marker.bindPopup(buildPopup(r), {maxWidth: 320});
+    clusterGroup.addLayer(marker);
+    pts.push([lat,lng]);
+  });
+  if(pts.length){
+    const bounds = L.latLngBounds(pts);
+    map.fitBounds(bounds, {padding:[30,30]});
+  } else {
+    map.setView([23.8859,45.0792], 5);
+  }
+  setTimeout(()=>map.invalidateSize(), 100);
+}
+
+/* ===================== Recent ===================== */
+function renderRecent(list){
+  const tbody=$('#recentTbl tbody'); tbody.innerHTML='';
+  const sorted=[...list].sort((a,b)=>b.date-a.date).slice(0,12);
+  sorted.forEach(r=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td>${r.date.toISOString().slice(0,10)}</td>
+      <td>${r.module}</td>
+      <td>${esc(r.serial||'—')}</td>
+      <td><span class="badge status-${r.status}">${r.status}</span></td>
+      <td>${esc(r.workOrder||'—')}</td>
+      <td>${esc(r.type||'—')}</td>
+      <td>${esc(r.location||'—')}</td>
+      <td>${esc(r.consultant||'—')}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ===================== CSV ===================== */
+function exportCSV(){
+  const all=getAllRaw();
+  const filtered=applyFilters(all);
+  const rows=filtered.map(r=>({
+    module:r.module, serial:r.serial, status:r.status, workOrder:r.workOrder, type:r.type,
+    date:r.date.toISOString(), location:r.location, consultant:r.consultant,
+    lat:r.coords? r.coords[0]:'', lng:r.coords? r.coords[1]:''
+  }));
+  const header=Object.keys(rows[0]||{module:'module',serial:'serial',status:'status',workOrder:'workOrder',type:'type',date:'date',location:'location',consultant:'consultant',lat:'lat',lng:'lng'});
+  const csv=[header.join(',')].concat(rows.map(o=>header.map(h=>`"${(o[h]??'').toString().replace(/"/g,'""')}"`).join(','))).join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='dashboard_export.csv'; a.click();
+}
+
+/* ===================== Orchestration ===================== */
+function refreshAll(){
+  const all=getAllRaw();
+  const filtered=applyFilters(all);
+  setKpis(filtered);
+  renderCharts(filtered);
+  renderRecent(filtered);
+  renderMap(filtered);
+}
+function resetFilters(){
+  ['#f_module','#f_status','#f_from','#f_to','#f_q'].forEach(sel=>{ const el=$(sel); if(!el) return; el.value=''; });
+  refreshAll();
+}
+['#f_module','#f_status','#f_from','#f_to','#f_q'].forEach(sel=>{
+  document.addEventListener('input',e=>{ if(e.target.matches(sel)) refreshAll(); });
+  document.addEventListener('change',e=>{ if(e.target.matches(sel)) refreshAll(); });
+});
+
+/* init */
+document.addEventListener('DOMContentLoaded', refreshAll);
+</script>
+</body>
+</html>
